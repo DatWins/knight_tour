@@ -266,6 +266,7 @@ const S = {
   show: { numbers: true, words: false, path: true, symmetry: true, moveNums: true },
   autoPlay: null,
   practiceStarted: false,
+  practiceFeedback: '',
   blindfoldStarted: false,
 };
 
@@ -540,6 +541,11 @@ function renderPracticePanel() {
           <div class="label">Knight is on</div>
           <div class="value big">${numToAlg(S.tour[S.step])} <span style="color:var(--accent2);font-size:0.9rem">(${S.tour[S.step]} = ${MAJOR[S.tour[S.step]]})</span></div>
         </div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn secondary" onclick="showPracticeHint()">Show Hint</button>
+          <button class="btn secondary" onclick="skipPracticeStep()">Skip &rarr;</button>
+        </div>
+        ${S.practiceFeedback ? `<div style="margin-top:8px;padding:8px 12px;border-radius:var(--radius);background:var(--surface2);font-size:0.85rem;line-height:1.4;color:var(--text2)">${S.practiceFeedback}</div>` : ''}
         <p class="hint-text">Click the next square the knight should move to.</p>
       ` : `
         <div class="info-card">
@@ -683,6 +689,7 @@ function onSquareClick(num) {
       S.score.streak++;
       if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
       sq.classList.add('flash-correct');
+      S.practiceFeedback = '';
       setTimeout(() => sq.classList.remove('flash-correct'), 400);
       S.step = nextIdx;
       render();
@@ -691,13 +698,11 @@ function onSquareClick(num) {
       S.score.streak = 0;
       sq.classList.add('flash-wrong');
       setTimeout(() => sq.classList.remove('flash-wrong'), 400);
-      // Briefly highlight correct square
+      // Show what was clicked vs expected — don't auto-advance, let user retry
       squares[expected].style.outline = '3px solid var(--correct)';
-      setTimeout(() => {
-        squares[expected].style.outline = '';
-        S.step = nextIdx;
-        render();
-      }, 800);
+      S.practiceFeedback = `You clicked <strong>${numToAlg(num)}</strong> (${num}). Expected <strong style="color:var(--correct)">${numToAlg(expected)}</strong> (${expected} = ${MAJOR[expected]}). Try again!`;
+      render();
+      setTimeout(() => { squares[expected].style.outline = ''; }, 1500);
     }
   }
 }
@@ -727,6 +732,25 @@ function startPractice() {
   S.step = 0;
   resetScore();
   S.practiceStarted = true;
+  S.practiceFeedback = '';
+  render();
+}
+
+function showPracticeHint() {
+  if (!S.practiceStarted || S.step >= 63) return;
+  const next = S.tour[S.step + 1];
+  squares[next].style.outline = '3px solid var(--accent2)';
+  S.practiceFeedback = `Hint: next is <strong style="color:var(--accent2)">${numToAlg(next)}</strong> (${next} = ${MAJOR[next]})`;
+  render();
+  setTimeout(() => { squares[next].style.outline = ''; }, 2000);
+}
+
+function skipPracticeStep() {
+  if (!S.practiceStarted || S.step >= 63) return;
+  S.score.wrong++;
+  S.score.streak = 0;
+  S.practiceFeedback = '';
+  S.step++;
   render();
 }
 
