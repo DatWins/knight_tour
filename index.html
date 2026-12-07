@@ -48,8 +48,9 @@ header p { color: var(--text2); font-size: 0.85rem; margin-top: 4px; max-width: 
 .sq {
   position: relative; display: flex; align-items: center; justify-content: center;
   cursor: pointer; user-select: none; transition: background 0.15s;
-  font-size: clamp(12px, 2.5vw, 16px); font-weight: 600;
+  font-size: clamp(12px, 2.5vw, 16px); font-weight: 600; overflow: hidden;
 }
+.sq > * { pointer-events: none; }
 .sq.light { background: var(--light-sq); color: #5a4a3a; }
 .sq.dark { background: var(--dark-sq); color: #4a3a2a; }
 .sq.visited-h1 { background: color-mix(in srgb, var(--half1) 30%, var(--light-sq)); }
