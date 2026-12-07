@@ -245,6 +245,12 @@ function isKnightMove(a,b) {
   return (df===1&&dr===2)||(df===2&&dr===1);
 }
 
+function getValidMoves(pos, visited) {
+  const ALL_SQUARES = [];
+  for (let f=1;f<=8;f++) for (let r=1;r<=8;r++) ALL_SQUARES.push(f*10+r);
+  return ALL_SQUARES.filter(sq => isKnightMove(pos, sq) && !visited.has(sq));
+}
+
 function getRotatedTour(startNum) {
   const idx = TOUR.indexOf(startNum);
   if (idx === -1) return null;
@@ -267,6 +273,9 @@ const S = {
   autoPlay: null,
   practiceStarted: false,
   practiceFeedback: '',
+  freeMode: false,
+  freePath: [],
+  visitedSet: new Set(),
   blindfoldStarted: false,
 };
 
@@ -405,15 +414,31 @@ function renderLearn() {
 
 function renderPractice() {
   if (!S.practiceStarted) return;
-  for (let i = 0; i < S.step; i++) {
-    const num = S.tour[i];
-    squares[num].classList.add('visited');
-    placeMoveNum(squares[num], i, S.tour);
-  }
-  if (S.step < S.tour.length) {
-    drawPath(S.tour, S.step + 1, false);
-    squares[S.tour[S.step]].classList.add('current');
-    placeKnight(squares[S.tour[S.step]]);
+  if (S.freeMode) {
+    // Free mode: draw from freePath
+    for (let i = 0; i < S.freePath.length - 1; i++) {
+      const num = S.freePath[i];
+      squares[num].classList.add('visited');
+      const badge = document.createElement('div');
+      badge.className = 'move-num';
+      badge.textContent = i + 1;
+      squares[num].appendChild(badge);
+    }
+    if (S.freePath.length > 1) drawPath(S.freePath, S.freePath.length, false);
+    const cur = S.freePath[S.freePath.length - 1];
+    squares[cur].classList.add('current');
+    placeKnight(squares[cur]);
+  } else {
+    for (let i = 0; i < S.step; i++) {
+      const num = S.tour[i];
+      squares[num].classList.add('visited');
+      placeMoveNum(squares[num], i, S.tour);
+    }
+    if (S.step < S.tour.length) {
+      drawPath(S.tour, S.step + 1, false);
+      squares[S.tour[S.step]].classList.add('current');
+      placeKnight(squares[S.tour[S.step]]);
+    }
   }
 }
 
@@ -524,37 +549,64 @@ function renderLearnPanel() {
 }
 
 function renderPracticePanel() {
+  const freeCount = S.freeMode ? S.freePath.length : S.step;
+  const freeTotal = 64;
+  const curPos = S.freeMode ? (S.freePath.length ? S.freePath[S.freePath.length-1] : S.tour[0]) : S.tour[S.step];
+  const isStuck = S.freeMode && S.practiceStarted && S.freePath.length < 64 && S.freePath.length > 0 && getValidMoves(curPos, S.visitedSet).length === 0;
+  const isDone = S.freeMode ? S.freePath.length >= 64 : S.step >= 64;
+
   panel.innerHTML = `
-    <h3>Practice <span class="badge">${S.practiceStarted ? S.step+'/64' : 'ready'}</span></h3>
+    <h3>Practice <span class="badge">${S.practiceStarted ? freeCount+'/'+ freeTotal : 'ready'}</span></h3>
     ${startSelect()}
+    <div style="display:flex;align-items:center;gap:8px;margin:8px 0">
+      <label style="font-size:0.85rem;cursor:pointer;display:flex;align-items:center;gap:6px">
+        <input type="checkbox" id="freeModeToggle" ${S.freeMode?'checked':''} onchange="toggleFreeMode(this.checked)" ${S.practiceStarted?'disabled':''}>
+        <span>Free Move</span>
+      </label>
+      <span style="font-size:0.75rem;color:var(--text2)">${S.freeMode ? 'Any valid knight move' : 'Follow memorized tour'}</span>
+    </div>
     ${S.practiceStarted ? '' : '<button class="btn" onclick="startPractice()" style="margin-bottom:12px">Start</button>'}
     ${S.practiceStarted ? `
-      <div class="progress-bar"><div class="progress-fill" style="width:${(S.step/64)*100}%"></div></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${(freeCount/freeTotal)*100}%"></div></div>
       <div class="score-row">
         <div class="score-item correct"><div class="s-val">${S.score.correct}</div><div class="s-lbl">Correct</div></div>
         <div class="score-item wrong"><div class="s-val">${S.score.wrong}</div><div class="s-lbl">Mistakes</div></div>
         <div class="score-item"><div class="s-val">${S.score.streak}</div><div class="s-lbl">Streak</div></div>
         <div class="score-item"><div class="s-val">${S.score.bestStreak}</div><div class="s-lbl">Best</div></div>
       </div>
-      ${S.step < 64 ? `
+      ${!isDone && !isStuck ? `
         <div class="info-card">
           <div class="label">Knight is on</div>
-          <div class="value big">${numToAlg(S.tour[S.step])} <span style="color:var(--accent2);font-size:0.9rem">(${S.tour[S.step]} = ${MAJOR[S.tour[S.step]]})</span></div>
+          <div class="value big">${numToAlg(curPos)} <span style="color:var(--accent2);font-size:0.9rem">(${curPos} = ${MAJOR[curPos]})</span></div>
         </div>
-        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-          <button class="btn secondary" onclick="showPracticeHint()">Show Hint</button>
-          <button class="btn secondary" onclick="skipPracticeStep()">Skip &rarr;</button>
-        </div>
+        ${S.freeMode ? `
+          <div style="margin-top:4px;font-size:0.8rem;color:var(--text2)">${getValidMoves(curPos, S.visitedSet).length} valid moves available</div>
+        ` : `
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn secondary" onclick="showPracticeHint()">Show Hint</button>
+            <button class="btn secondary" onclick="skipPracticeStep()">Skip &rarr;</button>
+          </div>
+        `}
         ${S.practiceFeedback ? `<div style="margin-top:8px;padding:8px 12px;border-radius:var(--radius);background:var(--surface2);font-size:0.85rem;line-height:1.4;color:var(--text2)">${S.practiceFeedback}</div>` : ''}
-        <p class="hint-text">Click the next square the knight should move to.</p>
-      ` : `
+        <p class="hint-text">${S.freeMode ? 'Click any valid knight move to an unvisited square.' : 'Click the next square the knight should move to.'}</p>
+      ` : isDone ? `
         <div class="info-card">
           <div class="label">Complete!</div>
           <div class="value" style="color:var(--correct)">Tour finished! ${S.score.wrong === 0 ? 'Perfect score!' : ''}</div>
         </div>
         <button class="btn" onclick="startPractice()" style="margin-top:8px">Try Again</button>
+      ` : `
+        <div class="info-card">
+          <div class="label">Stuck!</div>
+          <div class="value" style="color:var(--wrong)">No valid moves left — ${S.freePath.length}/64 squares visited</div>
+        </div>
+        ${S.practiceFeedback ? `<div style="margin-top:8px;padding:8px 12px;border-radius:var(--radius);background:var(--surface2);font-size:0.85rem;line-height:1.4;color:var(--text2)">${S.practiceFeedback}</div>` : ''}
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn" onclick="startPractice()">Try Again</button>
+          <button class="btn secondary" onclick="undoFreeMove()">Undo Last</button>
+        </div>
       `}
-    ` : '<p class="hint-text">Click Start, then click each square the knight should visit next.</p>'}
+    ` : `<p class="hint-text">${S.freeMode ? 'Click Start, then make valid knight moves to visit all 64 squares.' : 'Click Start, then click each square the knight should visit next.'}</p>`}
   `;
   bindStartSel();
 }
@@ -679,28 +731,62 @@ function onSquareClick(num) {
       S.step = 0;
       render();
     }
-  } else if (S.mode === 'practice' && S.practiceStarted && S.step < 64) {
-    const nextIdx = S.step + 1;
-    if (nextIdx >= 64) return;
-    const expected = S.tour[nextIdx];
+  } else if (S.mode === 'practice' && S.practiceStarted) {
     const sq = squares[num];
-    if (num === expected) {
-      S.score.correct++;
-      S.score.streak++;
-      if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
-      sq.classList.add('flash-correct');
-      S.practiceFeedback = '';
-      setTimeout(() => sq.classList.remove('flash-correct'), 400);
-      S.step = nextIdx;
-      render();
+    if (S.freeMode) {
+      // Free mode: accept any valid knight move to an unvisited square
+      if (S.freePath.length >= 64) return;
+      const curPos = S.freePath[S.freePath.length - 1];
+      if (S.visitedSet.has(num)) {
+        sq.classList.add('flash-wrong');
+        setTimeout(() => sq.classList.remove('flash-wrong'), 400);
+        S.practiceFeedback = `<strong>${numToAlg(num)}</strong> is already visited.`;
+        render();
+      } else if (!isKnightMove(curPos, num)) {
+        S.score.wrong++;
+        S.score.streak = 0;
+        sq.classList.add('flash-wrong');
+        setTimeout(() => sq.classList.remove('flash-wrong'), 400);
+        S.practiceFeedback = `<strong>${numToAlg(num)}</strong> (${num}) is not a valid knight move from ${numToAlg(curPos)}.`;
+        render();
+      } else {
+        S.score.correct++;
+        S.score.streak++;
+        if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
+        sq.classList.add('flash-correct');
+        S.practiceFeedback = '';
+        setTimeout(() => sq.classList.remove('flash-correct'), 400);
+        S.freePath.push(num);
+        S.visitedSet.add(num);
+        S.step = S.freePath.length - 1;
+        // Check if stuck
+        if (S.freePath.length < 64 && getValidMoves(num, S.visitedSet).length === 0) {
+          S.practiceFeedback = `Stuck! No valid knight moves left. You visited <strong>${S.freePath.length}/64</strong> squares.`;
+        }
+        render();
+      }
     } else {
-      S.score.wrong++;
-      S.score.streak = 0;
-      sq.classList.add('flash-wrong');
-      setTimeout(() => sq.classList.remove('flash-wrong'), 400);
-      // Don't reveal the answer — let user try again or use Show Hint
-      S.practiceFeedback = `Wrong — <strong>${numToAlg(num)}</strong> (${num}) isn't it. Try again, or use Show Hint.`;
-      render();
+      // Tour mode: follow memorized sequence
+      if (S.step >= 63) return;
+      const nextIdx = S.step + 1;
+      const expected = S.tour[nextIdx];
+      if (num === expected) {
+        S.score.correct++;
+        S.score.streak++;
+        if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
+        sq.classList.add('flash-correct');
+        S.practiceFeedback = '';
+        setTimeout(() => sq.classList.remove('flash-correct'), 400);
+        S.step = nextIdx;
+        render();
+      } else {
+        S.score.wrong++;
+        S.score.streak = 0;
+        sq.classList.add('flash-wrong');
+        setTimeout(() => sq.classList.remove('flash-wrong'), 400);
+        S.practiceFeedback = `Wrong — <strong>${numToAlg(num)}</strong> (${num}) isn't it. Try again, or use Show Hint.`;
+        render();
+      }
     }
   }
 }
@@ -731,6 +817,10 @@ function startPractice() {
   resetScore();
   S.practiceStarted = true;
   S.practiceFeedback = '';
+  if (S.freeMode) {
+    S.freePath = [S.tour[0]]; // start from the selected starting square
+    S.visitedSet = new Set([S.tour[0]]);
+  }
   render();
 }
 
@@ -749,6 +839,24 @@ function skipPracticeStep() {
   S.score.streak = 0;
   S.practiceFeedback = '';
   S.step++;
+  render();
+}
+
+function toggleFreeMode(checked) {
+  S.freeMode = checked;
+  S.practiceStarted = false;
+  S.practiceFeedback = '';
+  S.step = 0;
+  resetScore();
+  render();
+}
+
+function undoFreeMove() {
+  if (!S.freeMode || S.freePath.length <= 1) return;
+  const removed = S.freePath.pop();
+  S.visitedSet.delete(removed);
+  S.step = S.freePath.length - 1;
+  S.practiceFeedback = '';
   render();
 }
 
