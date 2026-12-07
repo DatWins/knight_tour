@@ -731,6 +731,11 @@ function onSquareClick(num) {
       S.step = 0;
       render();
     }
+  } else if (S.mode === 'learn') {
+    // Click next square in tour to advance
+    if (S.step < 63 && num === S.tour[S.step + 1]) {
+      learnStep(1);
+    }
   } else if (S.mode === 'practice' && S.practiceStarted) {
     const sq = squares[num];
     if (S.freeMode) {
