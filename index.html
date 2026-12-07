@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knight's Tour Blindfold Trainer</title>
+<meta name="claude:search" content="Interactive knight's tour blindfold trainer using the Major System memory technique. Practice memorizing a 64-square closed tour, learn square numbering (file times 10 plus rank), link Major System images in a chain, and test yourself sighted or blindfolded. Chess memory training tool.">
+<style>
+:root {
+  --bg: #1b1b2f; --surface: #252540; --surface2: #2e2e4a;
+  --text: #e8e8f0; --text2: #9a9ab0; --accent: #6c63ff;
+  --accent2: #4ecdc4; --half1: #4ecdc4; --half2: #ff6b6b;
+  --correct: #2ecc71; --wrong: #e74c3c;
+  --light-sq: #f0d9b5; --dark-sq: #b58863;
+  --light-sq-hl: #e8d4a0; --dark-sq-hl: #a67b5b;
+  --radius: 8px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+.app { max-width: 1100px; margin: 0 auto; padding: 16px; }
+
+header { text-align: center; padding: 16px 0 12px; }
+header h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+header h1 span { color: var(--accent); }
+header p { color: var(--text2); font-size: 0.85rem; margin-top: 4px; max-width: 500px; margin-inline: auto; line-height: 1.4; }
+
+.tabs { display: flex; gap: 4px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap; }
+.tabs button {
+  background: var(--surface); border: none; color: var(--text2); padding: 8px 16px;
+  border-radius: var(--radius); cursor: pointer; font-size: 0.85rem; font-weight: 500;
+  transition: all 0.2s;
+}
+.tabs button:hover { background: var(--surface2); color: var(--text); }
+.tabs button.active { background: var(--accent); color: #fff; }
+
+.main { display: flex; gap: 20px; align-items: flex-start; }
+@media (max-width: 750px) { .main { flex-direction: column; align-items: center; } }
+
+/* Board */
+.board-section { flex-shrink: 0; }
+.board-wrap { position: relative; display: inline-block; }
+.board-grid {
+  display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+  width: min(420px, calc(100vw - 48px)); aspect-ratio: 1;
+  border-radius: 4px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+.sq {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; user-select: none; transition: background 0.15s;
+  font-size: clamp(10px, 2.5vw, 14px); font-weight: 600;
+}
+.sq.light { background: var(--light-sq); color: #5a4a3a; }
+.sq.dark { background: var(--dark-sq); color: #4a3a2a; }
+.sq.visited-h1 { background: color-mix(in srgb, var(--half1) 30%, var(--light-sq)); }
+.sq.dark.visited-h1 { background: color-mix(in srgb, var(--half1) 30%, var(--dark-sq)); }
+.sq.visited-h2 { background: color-mix(in srgb, var(--half2) 30%, var(--light-sq)); }
+.sq.dark.visited-h2 { background: color-mix(in srgb, var(--half2) 30%, var(--dark-sq)); }
+.sq.visited { background: color-mix(in srgb, var(--accent) 25%, var(--light-sq)); }
+.sq.dark.visited { background: color-mix(in srgb, var(--accent) 25%, var(--dark-sq)); }
+.sq.current { outline: 3px solid var(--accent); outline-offset: -3px; z-index: 2; }
+.sq.flash-correct { animation: flashGreen 0.4s; }
+.sq.flash-wrong { animation: flashRed 0.4s; }
+@keyframes flashGreen { 0%,100% { box-shadow: none; } 50% { box-shadow: inset 0 0 0 4px var(--correct); } }
+@keyframes flashRed { 0%,100% { box-shadow: none; } 50% { box-shadow: inset 0 0 0 4px var(--wrong); } }
+
+.sq .num { position: absolute; top: 2px; left: 3px; font-size: clamp(8px, 1.8vw, 11px); opacity: 0.7; font-weight: 400; }
+.sq .word { font-size: clamp(7px, 1.6vw, 10px); opacity: 0.8; text-align: center; line-height: 1.1; padding: 0 2px; }
+.sq .move-num {
+  position: absolute; width: 20px; height: 20px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; color: #fff; z-index: 1;
+}
+.sq .move-num.h1 { background: var(--half1); }
+.sq .move-num.h2 { background: var(--half2); }
+.sq .move-num.plain { background: var(--accent); }
+.sq .knight { font-size: clamp(24px, 5vw, 36px); z-index: 3; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+
+.file-labels, .rank-labels { display: flex; color: var(--text2); font-size: 12px; font-weight: 500; }
+.file-labels { justify-content: space-around; padding: 4px 0; }
+.rank-labels {
+  position: absolute; left: -18px; top: 0; bottom: 0; flex-direction: column;
+  justify-content: space-around; align-items: center;
+}
+
+/* SVG overlay for path lines */
+.path-svg {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 1;
+}
+
+/* Panel */
+.panel {
+  flex: 1; min-width: 260px; background: var(--surface); border-radius: var(--radius);
+  padding: 16px; min-height: 300px;
+}
+.panel h3 { font-size: 1rem; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.panel h3 .badge { background: var(--accent); color: #fff; font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; }
+
+/* Controls row */
+.controls {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;
+  align-items: center; justify-content: center;
+}
+.controls label { font-size: 0.8rem; color: var(--text2); display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.controls select, .controls input[type=text] {
+  background: var(--surface2); border: 1px solid #444; color: var(--text);
+  padding: 4px 8px; border-radius: 4px; font-size: 0.8rem;
+}
+
+.btn {
+  background: var(--accent); border: none; color: #fff; padding: 8px 16px;
+  border-radius: var(--radius); cursor: pointer; font-size: 0.85rem; font-weight: 500;
+  transition: opacity 0.2s;
+}
+.btn:hover { opacity: 0.85; }
+.btn.secondary { background: var(--surface2); color: var(--text); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Info cards */
+.info-card {
+  background: var(--surface2); border-radius: var(--radius); padding: 12px; margin-bottom: 10px;
+}
+.info-card .label { font-size: 0.7rem; color: var(--text2); text-transform: uppercase; letter-spacing: 0.05em; }
+.info-card .value { font-size: 1.1rem; font-weight: 600; margin-top: 2px; }
+.info-card .value.big { font-size: 1.6rem; }
+
+.word-chain {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 8px;
+}
+.word-chain .chip {
+  background: var(--surface); padding: 4px 10px; border-radius: 12px; font-size: 0.8rem;
+  display: flex; align-items: center; gap: 4px;
+}
+.word-chain .chip.active { background: var(--accent); color: #fff; }
+.word-chain .arrow { color: var(--text2); font-size: 0.7rem; }
+
+.score-row { display: flex; gap: 12px; margin-bottom: 10px; }
+.score-item { text-align: center; }
+.score-item .s-val { font-size: 1.3rem; font-weight: 700; }
+.score-item .s-lbl { font-size: 0.65rem; color: var(--text2); text-transform: uppercase; }
+.score-item.correct .s-val { color: var(--correct); }
+.score-item.wrong .s-val { color: var(--wrong); }
+
+/* Blindfold input */
+.bf-input-wrap { display: flex; gap: 8px; margin: 12px 0; }
+.bf-input {
+  flex: 1; background: var(--surface2); border: 2px solid #555; color: var(--text);
+  padding: 10px 14px; border-radius: var(--radius); font-size: 1.1rem; font-family: monospace;
+  text-transform: lowercase; outline: none; transition: border-color 0.2s;
+}
+.bf-input:focus { border-color: var(--accent); }
+.bf-input.correct-border { border-color: var(--correct); }
+.bf-input.wrong-border { border-color: var(--wrong); }
+
+.progress-bar { background: var(--surface2); height: 6px; border-radius: 3px; margin: 8px 0; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.3s; }
+
+/* Sequence list */
+.seq-list { max-height: 300px; overflow-y: auto; font-size: 0.8rem; }
+.seq-list table { width: 100%; border-collapse: collapse; }
+.seq-list th, .seq-list td { padding: 4px 8px; text-align: left; }
+.seq-list th { color: var(--text2); font-size: 0.7rem; text-transform: uppercase; position: sticky; top: 0; background: var(--surface); }
+.seq-list tr:nth-child(even) { background: var(--surface2); }
+.seq-list tr.h1-row td:first-child { border-left: 3px solid var(--half1); }
+.seq-list tr.h2-row td:first-child { border-left: 3px solid var(--half2); }
+.seq-list tr.highlight { background: color-mix(in srgb, var(--accent) 20%, var(--surface)) !important; }
+
+.symmetry-note {
+  background: var(--surface2); border-radius: var(--radius); padding: 10px 12px;
+  font-size: 0.8rem; line-height: 1.5; margin-top: 10px; color: var(--text2);
+}
+.symmetry-note code { color: var(--accent2); font-weight: 600; font-family: monospace; }
+
+.hint-text { color: var(--text2); font-size: 0.8rem; font-style: italic; margin: 8px 0; }
+
+.toggle-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.toggle-row label { font-size: 0.78rem; cursor: pointer; display: flex; align-items: center; gap: 4px; color: var(--text2); }
+.toggle-row input:checked + span { color: var(--text); }
+
+.start-row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.start-row label { font-size: 0.8rem; color: var(--text2); }
+
+/* Reference tab content */
+.ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 4px; }
+.ref-cell { background: var(--surface2); padding: 6px 8px; border-radius: 4px; font-size: 0.75rem; text-align: center; }
+.ref-cell .rc-num { font-weight: 700; color: var(--accent2); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Knight's Tour <span>Blindfold</span> Trainer</h1>
+    <p>Learn to solve the knight's tour blindfolded using the Major System. Based on the method from capiu.org.</p>
+  </header>
+
+  <div class="tabs" id="tabs">
+    <button class="active" data-mode="tour">Tour View</button>
+    <button data-mode="learn">Learn</button>
+    <button data-mode="practice">Practice</button>
+    <button data-mode="blindfold">Blindfold</button>
+    <button data-mode="reference">Reference</button>
+  </div>
+
+  <div class="main">
+    <div class="board-section">
+      <div class="board-wrap" id="boardWrap">
+        <div class="rank-labels" id="rankLabels"></div>
+        <div class="board-grid" id="board"></div>
+        <svg class="path-svg" id="pathSvg" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="file-labels" id="fileLabels"></div>
+      </div>
+    </div>
+    <div class="panel" id="panel"></div>
+  </div>
+</div>
+
+<script>
+// ── Data ──
+const TOUR = [18,26,14,22,41,53,34,15,27,48,36,28,16,24,12,33,54,35,47,55,43,31,23,11,32,13,21,42,61,82,74,62,81,73,85,77,58,46,65,84,72,51,63,71,83,75,87,66,45,64,52,44,56,68,76,88,67,86,78,57,38,17,25,37];
+
+const MAJOR = {
+  0:'saw',1:'hat',2:'honey',3:'emu',4:'arrow',5:'wheel',6:'shoe',7:'cow',8:'ufo',9:'hippo',
+  10:'dice',11:'teddy',12:'dino',13:'ATM',14:'tree',15:'doll',16:'DJ',17:'duck',18:'TV',19:'tub',
+  20:'Nessie',21:'ant',22:'nun',23:'gnome',24:'nori',25:'nail',26:'nacho',27:'ink',28:'knife',29:'honeybee',
+  30:'moose',31:'mat',32:'moon',33:'mummy',34:'hammer',35:'mole',36:'match',37:'mic',38:'movie',39:'mop',
+  40:'horse',41:'rat',42:'rhino',43:'ram',44:'warrior',45:'roll',46:'roach',47:'orca',48:'roof',49:'harp',
+  50:'lasso',51:'latte',52:'lion',53:'llama',54:'lure',55:'lily',56:'leash',57:'lock',58:'lava',59:'lip',
+  60:'cheese',61:'jet',62:'chain',63:'gem',64:'cherry',65:'cello',66:'judge',67:'hedgehog',68:'chef',69:'ship',
+  70:'goose',71:'cat',72:'coin',73:'comb',74:'car',75:'koala',76:'couch',77:'cake',78:'coffee',79:'cowboy',
+  80:'vase',81:'vet',82:'phone',83:'foam',84:'fire',85:'fly',86:'fish',87:'fig',88:'Fifi',89:'fob',
+  90:'bus',91:'boat',92:'piano',93:'puma',94:'bear',95:'ball',96:'peach',97:'pig',98:'beef',99:'baby'
+};
+
+// ── Helpers ──
+function numToAlg(n) { return String.fromCharCode(96 + Math.floor(n/10)) + (n%10); }
+function algToNum(s) { return (s.charCodeAt(0) - 96) * 10 + parseInt(s[1]); }
+function numToCoords(n) { return { file: Math.floor(n/10)-1, rank: (n%10)-1 }; }
+function coordsToNum(f,r) { return (f+1)*10 + (r+1); }
+function sqCenter(n) { const c=numToCoords(n); return { x: c.file*100+50, y: (7-c.rank)*100+50 }; }
+function isKnightMove(a,b) {
+  const ca=numToCoords(a), cb=numToCoords(b);
+  const df=Math.abs(ca.file-cb.file), dr=Math.abs(ca.rank-cb.rank);
+  return (df===1&&dr===2)||(df===2&&dr===1);
+}
+
+function getRotatedTour(startNum) {
+  const idx = TOUR.indexOf(startNum);
+  if (idx === -1) return null;
+  return [...TOUR.slice(idx), ...TOUR.slice(0, idx)];
+}
+
+function originalHalf(num) {
+  const idx = TOUR.indexOf(num);
+  return idx < 32 ? 1 : 2;
+}
+
+// ── State ──
+const S = {
+  mode: 'tour',
+  startNum: 18,
+  tour: [...TOUR],
+  step: 0,
+  score: { correct: 0, wrong: 0, streak: 0, bestStreak: 0 },
+  show: { numbers: true, words: false, path: true, symmetry: true, moveNums: true },
+  autoPlay: null,
+  practiceStarted: false,
+  blindfoldStarted: false,
+};
+
+// ── Build Board ──
+const board = document.getElementById('board');
+const pathSvg = document.getElementById('pathSvg');
+const panel = document.getElementById('panel');
+const rankLabels = document.getElementById('rankLabels');
+const fileLabels = document.getElementById('fileLabels');
+
+for (let r = 8; r >= 1; r--) {
+  const sp = document.createElement('span');
+  sp.textContent = r;
+  rankLabels.appendChild(sp);
+}
+for (let f = 1; f <= 8; f++) {
+  const sp = document.createElement('span');
+  sp.textContent = String.fromCharCode(96 + f);
+  fileLabels.appendChild(sp);
+}
+
+const squares = {};
+for (let rank = 8; rank >= 1; rank--) {
+  for (let file = 1; file <= 8; file++) {
+    const num = file * 10 + rank;
+    const div = document.createElement('div');
+    div.className = 'sq ' + ((file + rank) % 2 === 0 ? 'dark' : 'light');
+    div.dataset.num = num;
+    div.addEventListener('click', () => onSquareClick(num));
+    board.appendChild(div);
+    squares[num] = div;
+  }
+}
+
+// ── Rendering ──
+function render() {
+  // Clear squares
+  Object.values(squares).forEach(sq => {
+    sq.innerHTML = '';
+    sq.className = sq.className.replace(/visited\S*|current|flash-\w+/g, '').trim();
+  });
+  pathSvg.innerHTML = '';
+
+  if (S.mode === 'tour') renderTour();
+  else if (S.mode === 'learn') renderLearn();
+  else if (S.mode === 'practice') renderPractice();
+  else if (S.mode === 'blindfold') renderBlind();
+  else if (S.mode === 'reference') renderRef();
+
+  // Show number labels if toggled
+  if (S.show.numbers && S.mode !== 'blindfold') {
+    for (let f = 1; f <= 8; f++) for (let r = 1; r <= 8; r++) {
+      const n = f*10+r;
+      const sq = squares[n];
+      const d = document.createElement('span');
+      d.className = 'num';
+      d.textContent = n;
+      sq.appendChild(d);
+    }
+  }
+
+  // Show word labels if toggled
+  if (S.show.words && S.mode !== 'blindfold') {
+    for (let f = 1; f <= 8; f++) for (let r = 1; r <= 8; r++) {
+      const n = f*10+r;
+      const sq = squares[n];
+      const d = document.createElement('span');
+      d.className = 'word';
+      d.textContent = MAJOR[n];
+      sq.appendChild(d);
+    }
+  }
+
+  renderPanel();
+}
+
+function drawPath(tour, upTo, showSymmetry) {
+  if (!S.show.path) return;
+  const limit = upTo ?? tour.length;
+  for (let i = 0; i < limit - 1; i++) {
+    const a = sqCenter(tour[i]), b = sqCenter(tour[i+1]);
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
+    line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
+    const half = showSymmetry ? originalHalf(tour[i]) : 0;
+    line.setAttribute('stroke', half===1 ? 'rgba(78,205,196,0.5)' : half===2 ? 'rgba(255,107,107,0.5)' : 'rgba(108,99,255,0.4)');
+    line.setAttribute('stroke-width', '3');
+    line.setAttribute('stroke-linecap', 'round');
+    pathSvg.appendChild(line);
+  }
+}
+
+function placeMoveNum(sq, moveIdx, tour) {
+  if (!S.show.moveNums) return;
+  const d = document.createElement('span');
+  const half = S.show.symmetry ? originalHalf(tour[moveIdx]) : 0;
+  d.className = 'move-num ' + (half===1 ? 'h1' : half===2 ? 'h2' : 'plain');
+  d.textContent = moveIdx + 1;
+  sq.appendChild(d);
+}
+
+function placeKnight(sq) {
+  const k = document.createElement('span');
+  k.className = 'knight';
+  k.textContent = '♞';
+  sq.appendChild(k);
+}
+
+function renderTour() {
+  drawPath(S.tour, S.tour.length, S.show.symmetry);
+  S.tour.forEach((num, i) => {
+    const sq = squares[num];
+    if (S.show.symmetry) {
+      sq.classList.add(originalHalf(num) === 1 ? 'visited-h1' : 'visited-h2');
+    } else {
+      sq.classList.add('visited');
+    }
+    placeMoveNum(sq, i, S.tour);
+  });
+}
+
+function renderLearn() {
+  drawPath(S.tour, S.step + 1, S.show.symmetry);
+  for (let i = 0; i <= S.step && i < S.tour.length; i++) {
+    const num = S.tour[i];
+    const sq = squares[num];
+    if (i < S.step) {
+      sq.classList.add(S.show.symmetry ? (originalHalf(num)===1?'visited-h1':'visited-h2') : 'visited');
+      placeMoveNum(sq, i, S.tour);
+    } else {
+      sq.classList.add('current');
+      placeKnight(sq);
+    }
+  }
+}
+
+function renderPractice() {
+  if (!S.practiceStarted) return;
+  for (let i = 0; i < S.step; i++) {
+    const num = S.tour[i];
+    squares[num].classList.add('visited');
+    placeMoveNum(squares[num], i, S.tour);
+  }
+  if (S.step < S.tour.length) {
+    drawPath(S.tour, S.step + 1, false);
+    squares[S.tour[S.step]].classList.add('current');
+    placeKnight(squares[S.tour[S.step]]);
+  }
+}
+
+function renderBlind() {
+  // Board squares are shown but empty — no hints
+  if (!S.blindfoldStarted) return;
+  // Only mark current square if revealed
+}
+
+// ── Panel rendering ──
+function renderPanel() {
+  if (S.mode === 'tour') renderTourPanel();
+  else if (S.mode === 'learn') renderLearnPanel();
+  else if (S.mode === 'practice') renderPracticePanel();
+  else if (S.mode === 'blindfold') renderBlindPanel();
+  else if (S.mode === 'reference') renderRefPanel();
+}
+
+function startSelect() {
+  let html = '<div class="start-row"><label>Start from:</label><select id="startSel">';
+  TOUR.forEach(n => {
+    html += `<option value="${n}" ${n===S.startNum?'selected':''}>${numToAlg(n)} (${n} = ${MAJOR[n]})</option>`;
+  });
+  html += '</select></div>';
+  return html;
+}
+
+function toggles(extra = '') {
+  return `<div class="toggle-row">
+    <label><input type="checkbox" ${S.show.numbers?'checked':''} onchange="S.show.numbers=this.checked;render()"><span>Numbers</span></label>
+    <label><input type="checkbox" ${S.show.words?'checked':''} onchange="S.show.words=this.checked;render()"><span>Words</span></label>
+    <label><input type="checkbox" ${S.show.path?'checked':''} onchange="S.show.path=this.checked;render()"><span>Path</span></label>
+    <label><input type="checkbox" ${S.show.symmetry?'checked':''} onchange="S.show.symmetry=this.checked;render()"><span>Symmetry</span></label>
+    <label><input type="checkbox" ${S.show.moveNums?'checked':''} onchange="S.show.moveNums=this.checked;render()"><span>Move #</span></label>
+    ${extra}
+  </div>`;
+}
+
+function renderTourPanel() {
+  const cur = S.tour[0];
+  panel.innerHTML = `
+    <h3>Tour View <span class="badge">64 moves</span></h3>
+    ${startSelect()}
+    ${toggles()}
+    <div class="info-card">
+      <div class="label">Encoding</div>
+      <div style="font-size:0.82rem;margin-top:4px;color:var(--text2);line-height:1.5">
+        Each square = <strong style="color:var(--text)">file</strong> (a=1 .. h=8) + <strong style="color:var(--text)">rank</strong>.<br>
+        Example: e4 = <code style="color:var(--accent2)">54</code> = <strong style="color:var(--accent)">${MAJOR[54]}</strong>
+      </div>
+    </div>
+    <div class="symmetry-note">
+      <strong style="color:var(--text)">Symmetry trick:</strong> The <span style="color:var(--half2)">second half</span> is the <span style="color:var(--half1)">first half</span> rotated 180&deg;. Each digit becomes <code>9 &minus; digit</code>.<br>
+      e.g. <code>18</code> (TV) &rarr; <code>81</code> (vet), <code>26</code> (nacho) &rarr; <code>73</code> (comb)
+    </div>
+    <p class="hint-text">Hover a square on the board to see its info. Click a square to start the tour from there.</p>
+  `;
+  bindStartSel();
+}
+
+function renderLearnPanel() {
+  const cur = S.tour[S.step];
+  const alg = numToAlg(cur);
+  const word = MAJOR[cur];
+  const half = originalHalf(cur);
+
+  // Build word chain (last 5)
+  let chainHtml = '<div class="word-chain">';
+  const start = Math.max(0, S.step - 4);
+  for (let i = start; i <= S.step; i++) {
+    if (i > start) chainHtml += '<span class="arrow">&rarr;</span>';
+    const n = S.tour[i];
+    chainHtml += `<span class="chip ${i===S.step?'active':''}">${MAJOR[n]}</span>`;
+  }
+  chainHtml += '</div>';
+
+  panel.innerHTML = `
+    <h3>Learn <span class="badge">Step ${S.step+1} / 64</span></h3>
+    ${startSelect()}
+    ${toggles()}
+    <div class="progress-bar"><div class="progress-fill" style="width:${((S.step+1)/64)*100}%"></div></div>
+    <div class="info-card">
+      <div class="label">Current square</div>
+      <div class="value big">${alg} <span style="color:var(--accent2);font-size:0.9rem">(${cur})</span></div>
+    </div>
+    <div class="info-card">
+      <div class="label">Major System image</div>
+      <div class="value" style="color:var(--accent)">${word}</div>
+    </div>
+    <div class="info-card">
+      <div class="label">Half</div>
+      <div class="value" style="color:${half===1?'var(--half1)':'var(--half2)'}">
+        ${half===1 ? 'First half (original)' : 'Second half (9 &minus; digits)'}
+      </div>
+    </div>
+    <div class="info-card">
+      <div class="label">Image chain</div>
+      ${chainHtml}
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn secondary" onclick="learnStep(-1)" ${S.step===0?'disabled':''}>&#9664; Prev</button>
+      <button class="btn" onclick="learnStep(1)" ${S.step>=63?'disabled':''}>Next &#9654;</button>
+      <button class="btn secondary" id="autoBtn" onclick="toggleAuto()">${S.autoPlay?'Pause':'Auto &#9654;&#9654;'}</button>
+      <button class="btn secondary" onclick="S.step=0;render()">Reset</button>
+    </div>
+  `;
+  bindStartSel();
+}
+
+function renderPracticePanel() {
+  panel.innerHTML = `
+    <h3>Practice <span class="badge">${S.practiceStarted ? S.step+'/64' : 'ready'}</span></h3>
+    ${startSelect()}
+    ${S.practiceStarted ? '' : '<button class="btn" onclick="startPractice()" style="margin-bottom:12px">Start</button>'}
+    ${S.practiceStarted ? `
+      <div class="progress-bar"><div class="progress-fill" style="width:${(S.step/64)*100}%"></div></div>
+      <div class="score-row">
+        <div class="score-item correct"><div class="s-val">${S.score.correct}</div><div class="s-lbl">Correct</div></div>
+        <div class="score-item wrong"><div class="s-val">${S.score.wrong}</div><div class="s-lbl">Mistakes</div></div>
+        <div class="score-item"><div class="s-val">${S.score.streak}</div><div class="s-lbl">Streak</div></div>
+        <div class="score-item"><div class="s-val">${S.score.bestStreak}</div><div class="s-lbl">Best</div></div>
+      </div>
+      ${S.step < 64 ? `
+        <div class="info-card">
+          <div class="label">Knight is on</div>
+          <div class="value big">${numToAlg(S.tour[S.step])} <span style="color:var(--accent2);font-size:0.9rem">(${S.tour[S.step]} = ${MAJOR[S.tour[S.step]]})</span></div>
+        </div>
+        <p class="hint-text">Click the next square the knight should move to.</p>
+      ` : `
+        <div class="info-card">
+          <div class="label">Complete!</div>
+          <div class="value" style="color:var(--correct)">Tour finished! ${S.score.wrong === 0 ? 'Perfect score!' : ''}</div>
+        </div>
+        <button class="btn" onclick="startPractice()" style="margin-top:8px">Try Again</button>
+      `}
+    ` : '<p class="hint-text">Click Start, then click each square the knight should visit next.</p>'}
+  `;
+  bindStartSel();
+}
+
+function renderBlindPanel() {
+  panel.innerHTML = `
+    <h3>Blindfold Test <span class="badge">${S.blindfoldStarted ? S.step+'/64' : 'ready'}</span></h3>
+    ${startSelect()}
+    ${S.blindfoldStarted ? '' : '<button class="btn" onclick="startBlind()" style="margin-bottom:12px">Start</button>'}
+    ${S.blindfoldStarted ? `
+      <div class="progress-bar"><div class="progress-fill" style="width:${(S.step/64)*100}%"></div></div>
+      <div class="score-row">
+        <div class="score-item correct"><div class="s-val">${S.score.correct}</div><div class="s-lbl">Correct</div></div>
+        <div class="score-item wrong"><div class="s-val">${S.score.wrong}</div><div class="s-lbl">Mistakes</div></div>
+        <div class="score-item"><div class="s-val">${S.score.streak}</div><div class="s-lbl">Streak</div></div>
+        <div class="score-item"><div class="s-val">${S.score.bestStreak}</div><div class="s-lbl">Best</div></div>
+      </div>
+      ${S.step < 64 ? `
+        <div class="info-card">
+          <div class="label">Move ${S.step + 1} &mdash; Knight is on</div>
+          <div class="value big">${numToAlg(S.tour[S.step])}</div>
+        </div>
+        <div class="bf-input-wrap">
+          <input class="bf-input" id="bfInput" type="text" placeholder="Next square (e.g. b6)" maxlength="3" autocomplete="off" autofocus>
+          <button class="btn" onclick="submitBlind()">Go</button>
+        </div>
+        <div id="bfFeedback"></div>
+        <p class="hint-text">Type the next square in algebraic notation (e.g. a8, e4) or as a number (e.g. 18, 54).</p>
+      ` : `
+        <div class="info-card">
+          <div class="label">Complete!</div>
+          <div class="value" style="color:var(--correct)">
+            Blindfold tour finished!<br>
+            ${S.score.wrong === 0 ? 'PERFECT &mdash; you did it without a single mistake!' : `${S.score.wrong} mistake${S.score.wrong>1?'s':''}, ${S.score.correct} correct.`}
+          </div>
+        </div>
+        <button class="btn" onclick="startBlind()" style="margin-top:8px">Try Again</button>
+      `}
+    ` : `<p class="hint-text">The board shows no hints. Type each square of the tour from memory.<br>Accept the challenge: can you visit all 64 squares?</p>`}
+  `;
+  bindStartSel();
+  const inp = document.getElementById('bfInput');
+  if (inp) {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') submitBlind(); });
+    inp.focus();
+  }
+}
+
+function renderRefPanel() {
+  // Sequence table
+  let tableRows = '';
+  TOUR.forEach((n, i) => {
+    const half = i < 32 ? 1 : 2;
+    const partner = i < 32 ? TOUR[i+32] : TOUR[i-32];
+    tableRows += `<tr class="${half===1?'h1-row':'h2-row'}">
+      <td>${i+1}</td><td>${numToAlg(n)}</td><td>${n}</td><td>${MAJOR[n]}</td>
+      <td style="color:${half===1?'var(--half1)':'var(--half2)'}">${half===1?'1st':'2nd'}</td>
+      <td>${numToAlg(partner)} (${partner})</td>
+    </tr>`;
+  });
+
+  panel.innerHTML = `
+    <h3>Reference</h3>
+    <details open style="margin-bottom:12px">
+      <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;margin-bottom:8px">Tour Sequence</summary>
+      <div class="seq-list">
+        <table><thead><tr><th>#</th><th>Sq</th><th>Code</th><th>Word</th><th>Half</th><th>Partner</th></tr></thead>
+        <tbody>${tableRows}</tbody></table>
+      </div>
+    </details>
+    <details style="margin-bottom:12px">
+      <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;margin-bottom:8px">Major System Words (11&ndash;88)</summary>
+      <div class="ref-grid">
+        ${(() => {
+          let cells = '';
+          for (let f=1;f<=8;f++) for (let r=1;r<=8;r++) {
+            const n=f*10+r;
+            cells += `<div class="ref-cell"><span class="rc-num">${n}</span> ${MAJOR[n]}</div>`;
+          }
+          return cells;
+        })()}
+      </div>
+    </details>
+    <details>
+      <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;margin-bottom:8px">How It Works</summary>
+      <div style="font-size:0.82rem;line-height:1.6;color:var(--text2);margin-top:4px">
+        <p><strong style="color:var(--text)">1. Number the squares.</strong> File (a=1..h=8) &times; 10 + rank. So e4 = 54.</p>
+        <p><strong style="color:var(--text)">2. Major System.</strong> Each 2-digit number maps to a word/image (54 = lure).</p>
+        <p><strong style="color:var(--text)">3. Memory palace.</strong> Place images along a 64-stop route you know well.</p>
+        <p><strong style="color:var(--text)">4. Symmetry.</strong> Learn only the first 32 moves. The second 32 are the same moves with each digit replaced by 9&minus;digit. (18 &rarr; 81, 26 &rarr; 73, ...)</p>
+        <p><strong style="color:var(--text)">5. Start anywhere.</strong> The tour is closed &mdash; find any square in your palace route and walk from there.</p>
+      </div>
+    </details>
+  `;
+}
+
+// ── Interactions ──
+function bindStartSel() {
+  const sel = document.getElementById('startSel');
+  if (sel) sel.addEventListener('change', () => {
+    S.startNum = parseInt(sel.value);
+    S.tour = getRotatedTour(S.startNum);
+    S.step = 0;
+    S.practiceStarted = false;
+    S.blindfoldStarted = false;
+    resetScore();
+    if (S.autoPlay) { clearInterval(S.autoPlay); S.autoPlay = null; }
+    render();
+  });
+}
+
+function resetScore() {
+  S.score = { correct: 0, wrong: 0, streak: 0, bestStreak: 0 };
+}
+
+function onSquareClick(num) {
+  if (S.mode === 'tour') {
+    // Click to set start square
+    if (TOUR.includes(num)) {
+      S.startNum = num;
+      S.tour = getRotatedTour(num);
+      S.step = 0;
+      render();
+    }
+  } else if (S.mode === 'practice' && S.practiceStarted && S.step < 64) {
+    const nextIdx = S.step + 1;
+    if (nextIdx >= 64) return;
+    const expected = S.tour[nextIdx];
+    const sq = squares[num];
+    if (num === expected) {
+      S.score.correct++;
+      S.score.streak++;
+      if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
+      sq.classList.add('flash-correct');
+      setTimeout(() => sq.classList.remove('flash-correct'), 400);
+      S.step = nextIdx;
+      render();
+    } else {
+      S.score.wrong++;
+      S.score.streak = 0;
+      sq.classList.add('flash-wrong');
+      setTimeout(() => sq.classList.remove('flash-wrong'), 400);
+      // Briefly highlight correct square
+      squares[expected].style.outline = '3px solid var(--correct)';
+      setTimeout(() => {
+        squares[expected].style.outline = '';
+        S.step = nextIdx;
+        render();
+      }, 800);
+    }
+  }
+}
+
+// Learn mode
+function learnStep(dir) {
+  S.step = Math.max(0, Math.min(63, S.step + dir));
+  render();
+}
+
+function toggleAuto() {
+  if (S.autoPlay) {
+    clearInterval(S.autoPlay);
+    S.autoPlay = null;
+  } else {
+    S.autoPlay = setInterval(() => {
+      if (S.step >= 63) { clearInterval(S.autoPlay); S.autoPlay = null; render(); return; }
+      S.step++;
+      render();
+    }, 1200);
+  }
+  render();
+}
+
+// Practice mode
+function startPractice() {
+  S.step = 0;
+  resetScore();
+  S.practiceStarted = true;
+  render();
+}
+
+// Blindfold mode
+function startBlind() {
+  S.step = 0;
+  resetScore();
+  S.blindfoldStarted = true;
+  render();
+}
+
+function submitBlind() {
+  const inp = document.getElementById('bfInput');
+  if (!inp || S.step >= 63) return;
+  let val = inp.value.trim().toLowerCase();
+  if (!val) return;
+
+  const nextIdx = S.step + 1;
+  const expected = S.tour[nextIdx];
+  const expectedAlg = numToAlg(expected);
+
+  // Accept algebraic (b6) or number (26)
+  let guessNum;
+  if (/^[a-h][1-8]$/.test(val)) {
+    guessNum = algToNum(val);
+  } else if (/^\d{2}$/.test(val)) {
+    guessNum = parseInt(val);
+  } else {
+    document.getElementById('bfFeedback').innerHTML = '<span style="color:var(--wrong);font-size:0.85rem">Enter a square like b6 or 26</span>';
+    return;
+  }
+
+  const fb = document.getElementById('bfFeedback');
+  if (guessNum === expected) {
+    S.score.correct++;
+    S.score.streak++;
+    if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
+    inp.classList.add('correct-border');
+    fb.innerHTML = `<span style="color:var(--correct);font-size:0.85rem">Correct! ${expectedAlg} (${expected} = ${MAJOR[expected]})</span>`;
+    setTimeout(() => { inp.classList.remove('correct-border'); S.step = nextIdx; render(); }, 600);
+  } else {
+    S.score.wrong++;
+    S.score.streak = 0;
+    inp.classList.add('wrong-border');
+    fb.innerHTML = `<span style="color:var(--wrong);font-size:0.85rem">Wrong. It was <strong>${expectedAlg}</strong> (${expected} = ${MAJOR[expected]})</span>`;
+    setTimeout(() => { inp.classList.remove('wrong-border'); S.step = nextIdx; render(); }, 1200);
+  }
+  inp.value = '';
+}
+
+// ── Board hover tooltip ──
+board.addEventListener('mouseover', e => {
+  const sq = e.target.closest('.sq');
+  if (!sq) return;
+  const num = parseInt(sq.dataset.num);
+  const alg = numToAlg(num);
+  const inTour = TOUR.includes(num);
+  sq.title = `${alg} = ${num} (${MAJOR[num]})${inTour ? '' : ' [not in tour]'}`;
+});
+
+// ── Tab switching ──
+document.getElementById('tabs').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  S.mode = btn.dataset.mode;
+  S.step = 0;
+  if (S.autoPlay) { clearInterval(S.autoPlay); S.autoPlay = null; }
+  S.practiceStarted = false;
+  S.blindfoldStarted = false;
+  resetScore();
+  render();
+});
+
+// ── Keyboard ──
+document.addEventListener('keydown', e => {
+  if (S.mode === 'learn') {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); learnStep(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); learnStep(-1); }
+  }
+});
+
+// ── Init ──
+S.tour = getRotatedTour(S.startNum);
+render();
+</script>
+</body>
+</html>
