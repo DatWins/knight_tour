@@ -612,30 +612,42 @@ function renderPracticePanel() {
 }
 
 function renderBlindPanel() {
+  const freeCount = S.freeMode ? S.freePath.length : S.step;
+  const curPos = S.freeMode ? (S.freePath.length ? S.freePath[S.freePath.length-1] : S.tour[0]) : S.tour[S.step];
+  const isStuck = S.freeMode && S.blindfoldStarted && S.freePath.length > 0 && S.freePath.length < 64 && getValidMoves(curPos, S.visitedSet).length === 0;
+  const isDone = S.freeMode ? S.freePath.length >= 64 : S.step >= 64;
+
   panel.innerHTML = `
-    <h3>Blindfold Test <span class="badge">${S.blindfoldStarted ? S.step+'/64' : 'ready'}</span></h3>
+    <h3>Blindfold Test <span class="badge">${S.blindfoldStarted ? freeCount+'/64' : 'ready'}</span></h3>
     ${startSelect()}
+    <div style="display:flex;align-items:center;gap:8px;margin:8px 0">
+      <label style="font-size:0.85rem;cursor:pointer;display:flex;align-items:center;gap:6px">
+        <input type="checkbox" id="freeModeBfToggle" ${S.freeMode?'checked':''} onchange="toggleFreeMode(this.checked)" ${S.blindfoldStarted?'disabled':''}>
+        <span>Free Move</span>
+      </label>
+      <span style="font-size:0.75rem;color:var(--text2)">${S.freeMode ? 'Any valid knight move' : 'Follow memorized tour'}</span>
+    </div>
     ${S.blindfoldStarted ? '' : '<button class="btn" onclick="startBlind()" style="margin-bottom:12px">Start</button>'}
     ${S.blindfoldStarted ? `
-      <div class="progress-bar"><div class="progress-fill" style="width:${(S.step/64)*100}%"></div></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${(freeCount/64)*100}%"></div></div>
       <div class="score-row">
         <div class="score-item correct"><div class="s-val">${S.score.correct}</div><div class="s-lbl">Correct</div></div>
         <div class="score-item wrong"><div class="s-val">${S.score.wrong}</div><div class="s-lbl">Mistakes</div></div>
         <div class="score-item"><div class="s-val">${S.score.streak}</div><div class="s-lbl">Streak</div></div>
         <div class="score-item"><div class="s-val">${S.score.bestStreak}</div><div class="s-lbl">Best</div></div>
       </div>
-      ${S.step < 64 ? `
+      ${!isDone && !isStuck ? `
         <div class="info-card">
-          <div class="label">Move ${S.step + 1} &mdash; Knight is on</div>
-          <div class="value big">${numToAlg(S.tour[S.step])}</div>
+          <div class="label">Move ${freeCount} &mdash; Knight is on</div>
+          <div class="value big">${numToAlg(curPos)}</div>
         </div>
         <div class="bf-input-wrap">
           <input class="bf-input" id="bfInput" type="text" placeholder="Next square (e.g. b6)" maxlength="3" autocomplete="off" autofocus>
           <button class="btn" onclick="submitBlind()">Go</button>
         </div>
         <div id="bfFeedback"></div>
-        <p class="hint-text">Type the next square in algebraic notation (e.g. a8, e4) or as a number (e.g. 18, 54).</p>
-      ` : `
+        <p class="hint-text">${S.freeMode ? 'Type any valid knight move to an unvisited square.' : 'Type the next square in algebraic notation (e.g. a8, e4) or as a number (e.g. 18, 54).'}</p>
+      ` : isDone ? `
         <div class="info-card">
           <div class="label">Complete!</div>
           <div class="value" style="color:var(--correct)">
@@ -644,8 +656,17 @@ function renderBlindPanel() {
           </div>
         </div>
         <button class="btn" onclick="startBlind()" style="margin-top:8px">Try Again</button>
+      ` : `
+        <div class="info-card">
+          <div class="label">Stuck!</div>
+          <div class="value" style="color:var(--wrong)">No valid moves left — ${S.freePath.length}/64 squares visited</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn" onclick="startBlind()">Try Again</button>
+          <button class="btn secondary" onclick="undoFreeMove()">Undo Last</button>
+        </div>
       `}
-    ` : `<p class="hint-text">The board shows no hints. Type each square of the tour from memory.<br>Accept the challenge: can you visit all 64 squares?</p>`}
+    ` : `<p class="hint-text">${S.freeMode ? 'The board shows no hints. Type valid knight moves to visit all 64 squares.' : 'The board shows no hints. Type each square of the tour from memory.<br>Accept the challenge: can you visit all 64 squares?'}</p>`}
   `;
   bindStartSel();
   const inp = document.getElementById('bfInput');
@@ -852,6 +873,7 @@ function skipPracticeStep() {
 function toggleFreeMode(checked) {
   S.freeMode = checked;
   S.practiceStarted = false;
+  S.blindfoldStarted = false;
   S.practiceFeedback = '';
   S.step = 0;
   resetScore();
@@ -872,20 +894,20 @@ function startBlind() {
   S.step = 0;
   resetScore();
   S.blindfoldStarted = true;
+  if (S.freeMode) {
+    S.freePath = [S.tour[0]];
+    S.visitedSet = new Set([S.tour[0]]);
+  }
   render();
 }
 
 function submitBlind() {
   const inp = document.getElementById('bfInput');
-  if (!inp || S.step >= 63) return;
+  if (!inp) return;
   let val = inp.value.trim().toLowerCase();
   if (!val) return;
 
-  const nextIdx = S.step + 1;
-  const expected = S.tour[nextIdx];
-  const expectedAlg = numToAlg(expected);
-
-  // Accept algebraic (b6) or number (26)
+  // Parse input: accept algebraic (b6) or number (26)
   let guessNum;
   if (/^[a-h][1-8]$/.test(val)) {
     guessNum = algToNum(val);
@@ -897,19 +919,54 @@ function submitBlind() {
   }
 
   const fb = document.getElementById('bfFeedback');
-  if (guessNum === expected) {
-    S.score.correct++;
-    S.score.streak++;
-    if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
-    inp.classList.add('correct-border');
-    fb.innerHTML = `<span style="color:var(--correct);font-size:0.85rem">Correct! ${expectedAlg} (${expected} = ${MAJOR[expected]})</span>`;
-    setTimeout(() => { inp.classList.remove('correct-border'); S.step = nextIdx; render(); }, 600);
+  const guessAlg = numToAlg(guessNum);
+
+  if (S.freeMode) {
+    // Free mode: accept any valid knight move to unvisited square
+    const curPos = S.freePath[S.freePath.length - 1];
+    if (S.visitedSet.has(guessNum)) {
+      inp.classList.add('wrong-border');
+      fb.innerHTML = `<span style="color:var(--wrong);font-size:0.85rem">${guessAlg} is already visited.</span>`;
+      setTimeout(() => inp.classList.remove('wrong-border'), 600);
+    } else if (!isKnightMove(curPos, guessNum)) {
+      S.score.wrong++;
+      S.score.streak = 0;
+      inp.classList.add('wrong-border');
+      fb.innerHTML = `<span style="color:var(--wrong);font-size:0.85rem">${guessAlg} (${guessNum}) is not a valid knight move from ${numToAlg(curPos)}.</span>`;
+      setTimeout(() => { inp.classList.remove('wrong-border'); render(); }, 800);
+    } else {
+      S.score.correct++;
+      S.score.streak++;
+      if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
+      S.freePath.push(guessNum);
+      S.visitedSet.add(guessNum);
+      S.step = S.freePath.length - 1;
+      inp.classList.add('correct-border');
+      fb.innerHTML = `<span style="color:var(--correct);font-size:0.85rem">Correct! ${guessAlg} (${guessNum} = ${MAJOR[guessNum]})</span>`;
+      const stuck = S.freePath.length < 64 && getValidMoves(guessNum, S.visitedSet).length === 0;
+      setTimeout(() => { inp.classList.remove('correct-border'); render(); }, 600);
+    }
   } else {
-    S.score.wrong++;
-    S.score.streak = 0;
-    inp.classList.add('wrong-border');
-    fb.innerHTML = `<span style="color:var(--wrong);font-size:0.85rem">Wrong. It was <strong>${expectedAlg}</strong> (${expected} = ${MAJOR[expected]})</span>`;
-    setTimeout(() => { inp.classList.remove('wrong-border'); S.step = nextIdx; render(); }, 1200);
+    // Follow tour mode
+    if (S.step >= 63) return;
+    const nextIdx = S.step + 1;
+    const expected = S.tour[nextIdx];
+    const expectedAlg = numToAlg(expected);
+
+    if (guessNum === expected) {
+      S.score.correct++;
+      S.score.streak++;
+      if (S.score.streak > S.score.bestStreak) S.score.bestStreak = S.score.streak;
+      inp.classList.add('correct-border');
+      fb.innerHTML = `<span style="color:var(--correct);font-size:0.85rem">Correct! ${expectedAlg} (${expected} = ${MAJOR[expected]})</span>`;
+      setTimeout(() => { inp.classList.remove('correct-border'); S.step = nextIdx; render(); }, 600);
+    } else {
+      S.score.wrong++;
+      S.score.streak = 0;
+      inp.classList.add('wrong-border');
+      fb.innerHTML = `<span style="color:var(--wrong);font-size:0.85rem">Wrong. It was <strong>${expectedAlg}</strong> (${expected} = ${MAJOR[expected]})</span>`;
+      setTimeout(() => { inp.classList.remove('wrong-border'); S.step = nextIdx; render(); }, 1200);
+    }
   }
   inp.value = '';
 }
