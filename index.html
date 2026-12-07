@@ -698,11 +698,9 @@ function onSquareClick(num) {
       S.score.streak = 0;
       sq.classList.add('flash-wrong');
       setTimeout(() => sq.classList.remove('flash-wrong'), 400);
-      // Show what was clicked vs expected — don't auto-advance, let user retry
-      squares[expected].style.outline = '3px solid var(--correct)';
-      S.practiceFeedback = `You clicked <strong>${numToAlg(num)}</strong> (${num}). Expected <strong style="color:var(--correct)">${numToAlg(expected)}</strong> (${expected} = ${MAJOR[expected]}). Try again!`;
+      // Don't reveal the answer — let user try again or use Show Hint
+      S.practiceFeedback = `Wrong — <strong>${numToAlg(num)}</strong> (${num}) isn't it. Try again, or use Show Hint.`;
       render();
-      setTimeout(() => { squares[expected].style.outline = ''; }, 1500);
     }
   }
 }
