@@ -245,6 +245,59 @@ function isKnightMove(a,b) {
   return (df===1&&dr===2)||(df===2&&dr===1);
 }
 
+function positionToFEN(knightSquare) {
+  // Build FEN with a white knight on the given square, empty board otherwise
+  const c = numToCoords(knightSquare);
+  const rows = [];
+  for (let rank = 7; rank >= 0; rank--) {
+    let row = '';
+    let empty = 0;
+    for (let file = 0; file < 8; file++) {
+      if (file === c.file && rank === c.rank) {
+        if (empty > 0) { row += empty; empty = 0; }
+        row += 'N';
+      } else {
+        empty++;
+      }
+    }
+    if (empty > 0) row += empty;
+    rows.push(row);
+  }
+  return rows.join('/') + ' w - - 0 1';
+}
+
+function openInLichess() {
+  const cur = getCurrentKnightSquare();
+  if (!cur) return;
+  const fen = positionToFEN(cur);
+  window.open('https://lichess.org/editor/' + fen, '_blank');
+}
+
+function openInChessCom() {
+  const cur = getCurrentKnightSquare();
+  if (!cur) return;
+  const fen = positionToFEN(cur);
+  window.open('https://www.chess.com/analysis?fen=' + encodeURIComponent(fen), '_blank');
+}
+
+function getCurrentKnightSquare() {
+  if (S.mode === 'practice' && S.practiceStarted) {
+    return S.freeMode ? S.freePath[S.freePath.length - 1] : S.tour[S.step];
+  } else if (S.mode === 'blindfold' && S.blindfoldStarted) {
+    return S.freeMode ? S.freePath[S.freePath.length - 1] : S.tour[S.step];
+  } else if (S.mode === 'learn' || S.mode === 'tour') {
+    return S.tour[S.step];
+  }
+  return null;
+}
+
+function externalBoardButtons() {
+  return `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+    <button class="btn secondary" onclick="openInLichess()" style="font-size:0.78rem;padding:5px 10px">♞ Open in Lichess</button>
+    <button class="btn secondary" onclick="openInChessCom()" style="font-size:0.78rem;padding:5px 10px">♞ Open in Chess.com</button>
+  </div>`;
+}
+
 function getValidMoves(pos, visited) {
   const ALL_SQUARES = [];
   for (let f=1;f<=8;f++) for (let r=1;r<=8;r++) ALL_SQUARES.push(f*10+r);
@@ -494,6 +547,7 @@ function renderTourPanel() {
       <strong style="color:var(--text)">Symmetry trick:</strong> The <span style="color:var(--half2)">second half</span> is the <span style="color:var(--half1)">first half</span> rotated 180&deg;. Each digit becomes <code>9 &minus; digit</code>.<br>
       e.g. <code>18</code> (TV) &rarr; <code>81</code> (vet), <code>26</code> (nacho) &rarr; <code>73</code> (comb)
     </div>
+    ${externalBoardButtons()}
     <p class="hint-text">Hover a square on the board to see its info. Click a square to start the tour from there.</p>
   `;
   bindStartSel();
@@ -544,6 +598,7 @@ function renderLearnPanel() {
       <button class="btn secondary" id="autoBtn" onclick="toggleAuto()">${S.autoPlay?'Pause':'Auto &#9654;&#9654;'}</button>
       <button class="btn secondary" onclick="S.step=0;render()">Reset</button>
     </div>
+    ${externalBoardButtons()}
   `;
   bindStartSel();
 }
@@ -587,6 +642,7 @@ function renderPracticePanel() {
             <button class="btn secondary" onclick="skipPracticeStep()">Skip &rarr;</button>
           </div>
         `}
+        ${externalBoardButtons()}
         ${S.practiceFeedback ? `<div style="margin-top:8px;padding:8px 12px;border-radius:var(--radius);background:var(--surface2);font-size:0.85rem;line-height:1.4;color:var(--text2)">${S.practiceFeedback}</div>` : ''}
         <p class="hint-text">${S.freeMode ? 'Click any valid knight move to an unvisited square.' : 'Click the next square the knight should move to.'}</p>
       ` : isDone ? `
@@ -646,6 +702,7 @@ function renderBlindPanel() {
           <button class="btn" onclick="submitBlind()">Go</button>
         </div>
         <div id="bfFeedback"></div>
+        ${externalBoardButtons()}
         <p class="hint-text">${S.freeMode ? 'Type any valid knight move to an unvisited square.' : 'Type the next square in algebraic notation (e.g. a8, e4) or as a number (e.g. 18, 54).'}</p>
       ` : isDone ? `
         <div class="info-card">
